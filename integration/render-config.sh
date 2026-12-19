@@ -29,6 +29,12 @@ case "$observe_metrics" in
   *) fail METRICS_MODE_INVALID ;;
 esac
 
+private_subgraphs=${COMET_ROUTER_PRIVATE_SUBGRAPHS-0}
+case "$private_subgraphs" in
+  0|1) ;;
+  *) fail PRIVATE_SUBGRAPHS_INVALID ;;
+esac
+
 positive_capacity() {
   # Canonical integers only: avoids shell overflow, YAML injection and coercion.
   case "$1" in
@@ -100,6 +106,20 @@ if [ "$mode" = enforce ]; then
   (printf '\ntraffic_shaping:\n  router:\n    global_rate_limit:\n      capacity: %s\n      interval: 1s\n    concurrency_limit: %s\n' \
     "$COMET_ROUTER_INGRESS_RATE_PER_SECOND" \
     "$COMET_ROUTER_INGRESS_MAX_IN_FLIGHT" >> "$temporary") 2>/dev/null || fail RENDER_FAILED
+fi
+if [ "$private_subgraphs" = 1 ]; then
+  # Only the three verified GraphQL endpoints in this pinned environment.
+  # Never take a URL from a request, a variable or a deployment preview.
+  if grep -Eq "^[[:space:]]*['\"]?override_subgraph_url['\"]?[[:space:]]*:" "$base" 2>/dev/null; then
+    fail SUBGRAPH_BASE_CONFLICT
+  else
+    [ "$?" -eq 1 ] || fail BASE_UNREADABLE
+  fi
+  (printf '%s\n' '' 'override_subgraph_url:' \
+    '  middleware: http://middleware.railway.internal:8080/graphql' \
+    '  organizations: http://organizations.railway.internal:8080/graphql' \
+    '  products-catalog: http://products-catalog.railway.internal:8080/graphql' \
+    >> "$temporary") 2>/dev/null || fail RENDER_FAILED
 fi
 mv "$temporary" "$output" 2>/dev/null || fail RENDER_FAILED
 trap - EXIT HUP INT TERM
