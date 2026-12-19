@@ -55,6 +55,39 @@ test('off, observe and unset modes preserve baseline bytes and restrictive permi
   }
 });
 
+test('private transport only changes the three integration subgraph URLs', (t) => {
+  const options = { COMET_ROUTER_PRIVATE_SUBGRAPHS: '1' };
+  const expected = [
+    'override_subgraph_url:',
+    '  middleware: http://middleware.railway.internal:8080/graphql',
+    '  organizations: http://organizations.railway.internal:8080/graphql',
+    '  products-catalog: http://products-catalog.railway.internal:8080/graphql',
+    '',
+  ].join('\n');
+  for (const mode of ['off', 'observe', 'enforce']) {
+    const env = {
+      COMET_ROUTER_INGRESS_MODE: mode,
+      COMET_ROUTER_OBSERVE_METRICS: mode === 'observe' ? '1' : '0',
+      COMET_ROUTER_INGRESS_RATE_PER_SECOND: '10',
+      COMET_ROUTER_INGRESS_MAX_IN_FLIGHT: '5',
+    };
+    const original = render(fixture(t), env);
+    const enabled = render(fixture(t), { ...env, ...options });
+    assert.equal(enabled.status, 0, enabled.stderr);
+    assert.equal(readFileSync(enabled.output, 'utf8'), readFileSync(original.output, 'utf8') + '\n' + expected);
+    assert.equal(statSync(enabled.output).mode & 0o777, 0o600);
+  }
+  for (const key of ['override_subgraph_url', '"override_subgraph_url"', "'override_subgraph_url'"]) {
+    const conflict = render(fixture(t), options, baseline + '\n' + key + ' : {}\n');
+    assert.equal(conflict.stderr, 'COMET_ROUTER_INGRESS_SUBGRAPH_BASE_CONFLICT\n');
+    assert.notEqual(conflict.status, 0);
+  }
+  const invalid = render(fixture(t), { COMET_ROUTER_PRIVATE_SUBGRAPHS: 'secret-marker' });
+  assert.equal(invalid.stderr, 'COMET_ROUTER_INGRESS_PRIVATE_SUBGRAPHS_INVALID\n');
+  const denied = render(fixture(t), { ...options, RAILWAY_ENVIRONMENT_NAME: 'production' });
+  assert.equal(denied.stderr, 'COMET_ROUTER_INGRESS_SCOPE_INVALID\n');
+});
+
 test('metrics require an explicit observe opt-in and use a fixed loopback endpoint', (t) => {
   const enabled = render(fixture(t), {
     COMET_ROUTER_INGRESS_MODE: 'observe',
@@ -391,7 +424,7 @@ test('Router 2.7.0 validates every rendered mode and capacity boundary', { skip:
   assert.match(version.stdout, /^2\.7\.0\s*$/);
   for (const mode of ['off', 'observe', 'enforce']) {
     for (const limit of ['1', '10000']) {
-      const result = render(fixture(t), { COMET_ROUTER_INGRESS_MODE: mode, COMET_ROUTER_INGRESS_RATE_PER_SECOND: limit, COMET_ROUTER_INGRESS_MAX_IN_FLIGHT: limit });
+      const result = render(fixture(t), { COMET_ROUTER_INGRESS_MODE: mode, COMET_ROUTER_INGRESS_RATE_PER_SECOND: limit, COMET_ROUTER_INGRESS_MAX_IN_FLIGHT: limit, COMET_ROUTER_PRIVATE_SUBGRAPHS: limit === '1' ? '1' : '0' });
       const validated = spawnSync(binary, ['config', 'validate', result.output], { env: cleanEnv, encoding: 'utf8' });
       assert.equal(validated.status, 0, `${mode}/${limit}: ${validated.stderr}${validated.stdout}`);
     }
