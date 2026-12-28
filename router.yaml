@@ -19,6 +19,12 @@ headers:
     request:
       - propagate:
           matching: .*
+      # Tells the services that a call came through this router. It has to stay
+      # after propagate, so that it replaces any value a visitor sends.
+      # Services enforce it with COMET_SUBGRAPH_ACCESS_MODE (backend-core).
+      - insert:
+          name: x-comet-router-key
+          value: ${env.COMET_ROUTER_KEY:-}
 
 cors:
   # WARNING: allow_any_origin: true is NOT safe for production!

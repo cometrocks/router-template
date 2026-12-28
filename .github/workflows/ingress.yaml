@@ -7,7 +7,7 @@ on:
       - Dockerfile.integration
       - router.yaml
       - integration/**
-      - tests/ingress.test.mjs
+      - tests/*.test.mjs
       - .github/workflows/ingress.yaml
       - .github/workflows/supergraph.graphql
   push:
@@ -16,7 +16,7 @@ on:
       - Dockerfile.integration
       - router.yaml
       - integration/**
-      - tests/ingress.test.mjs
+      - tests/*.test.mjs
       - .github/workflows/ingress.yaml
       - .github/workflows/supergraph.graphql
 
@@ -53,4 +53,4 @@ jobs:
           REQUIRE_ROUTER_INTEGRATION: '1'
           ROUTER_TEST_IMAGE: comet-router-ingress-test
           ROUTER_TEST_BINARY: ${{ runner.temp }}/router-test/dist/router
-        run: node --test tests/ingress.test.mjs
+        run: node --test tests/ingress.test.mjs tests/router-key.test.mjs
